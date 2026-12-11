@@ -1,38 +1,32 @@
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 
-export interface User {
-  id: number;
-  name: string;
-  email: string;
-  role: string;
-}
+import { PrismaService } from '../prisma/prisma.service.js';
+import { CreateUserDto } from './dto/create-user.dto.js';
+import { UpdateUserDto } from './dto/update-user.dto.js';
 
 @Injectable()
 export class UsersService {
-  private users: User[] = [
-    {
-      id: 1,
-      name: 'Fahry Achmad',
-      email: 'fahry@example.com',
-      role: 'admin',
-    },
-    {
-      id: 2,
-      name: 'Andi',
-      email: 'andi@example.com',
-      role: 'user',
-    },
-  ];
+  constructor(private readonly prisma: PrismaService) {}
 
   // Menampilkan semua user
-  findAll(): User[] {
-    return this.users;
+  async findAll() {
+    return this.prisma.user.findMany({
+      orderBy: {
+        id: 'asc',
+      },
+    });
   }
 
   // Menampilkan user berdasarkan ID
-  findOne(id: number): User {
-    const user = this.users.find((item) => item.id === id);
+  async findOne(id: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+    });
 
     if (!user) {
       throw new NotFoundException('User tidak ditemukan');
@@ -42,34 +36,68 @@ export class UsersService {
   }
 
   // Menambahkan user
-  create(data: Omit<User, 'id'>): User {
-    const newUser: User = {
-      id: this.users.length
-        ? Math.max(...this.users.map((user) => user.id)) + 1
-        : 1,
-      ...data,
-    };
+  async create(data: CreateUserDto) {
+    try {
+      return await this.prisma.user.create({
+        data,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Email sudah digunakan');
+      }
 
-    this.users.push(newUser);
-
-    return newUser;
+      throw error;
+    }
   }
 
   // Memperbarui user
-  update(id: number, data: Partial<Omit<User, 'id'>>): User {
-    const user = this.findOne(id);
+  async update(id: number, data: UpdateUserDto) {
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException('User tidak ditemukan');
+      }
 
-    Object.assign(user, data);
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Email sudah digunakan');
+      }
 
-    return user;
+      throw error;
+    }
   }
 
   // Menghapus user
-  remove(id: number): User {
-    const user = this.findOne(id);
+  async remove(id: number) {
+    try {
+      return await this.prisma.user.delete({
+        where: { id },
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException('User tidak ditemukan');
+      }
 
-    this.users = this.users.filter((item) => item.id !== id);
-
-    return user;
+      throw error;
+    }
   }
 }
